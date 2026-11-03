@@ -154,7 +154,7 @@ opens, `esc` goes back, `r` refreshes, `?` lists every key and `q` quits.
 | Key | Tab | Shows |
 |---|---|---|
 | `1` | Home | Four windows: Needs you, Agents, Deploys, GitHub |
-| `2` | Projects | Your watched projects. `enter` opens one, `f` finds repos in a folder, `a` adds, `d` removes |
+| `2` | Projects | Your watched projects. `enter` opens one, `f` finds repos in a folder, `a` adds (`tab` completes the path and lists matching folders), `d` removes |
 | `3` | Agents | Agents in your watched projects: waiting on you, running, recent |
 | `4` | Deploys | Every deployment on every platform |
 | `5` | GitHub | Your inbox: PRs to review and your own PRs |

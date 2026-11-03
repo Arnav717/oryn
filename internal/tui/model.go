@@ -164,6 +164,8 @@ type Model struct {
 	cwd         string
 	homeCursor  int
 	adding      bool
+	addList     dirList // folders matching what is typed while adding
+	addSel      int     // highlighted entry in addList, -1 for none
 	pathInput   textinput.Model
 	confirmRm   bool
 	pendingScan bool // a project changed while a refresh was running
@@ -197,7 +199,7 @@ func New(cfg *config.Config, st *store.Store) Model {
 
 	path := textinput.New()
 	path.Prompt = sAccent.Render("add project > ")
-	path.Placeholder = "path to a project directory"
+	path.Placeholder = "path to a project folder · tab completes"
 
 	cwd, _ := os.Getwd()
 	m := Model{

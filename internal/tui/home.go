@@ -145,19 +145,7 @@ func (m *Model) openScope(scope string) {
 
 func (m Model) handleProjectsKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.adding {
-		switch k.String() {
-		case "esc":
-			m.adding = false
-			m.pathInput.Blur()
-			return m, nil
-		case "enter":
-			m.adding = false
-			m.pathInput.Blur()
-			return m.addProject(m.pathInput.Value())
-		}
-		var cmd tea.Cmd
-		m.pathInput, cmd = m.pathInput.Update(k)
-		return m, cmd
+		return m.handleAddKey(k)
 	}
 
 	items := m.homeItems()
@@ -226,9 +214,110 @@ func (m Model) startAdd(prefill string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.adding = true
-	m.pathInput.SetValue(prefill)
-	m.pathInput.CursorEnd()
+	// End on a separator so the box opens listing the folders inside.
+	m.setAddPath(strings.TrimSuffix(config.ShortHome(prefill), string(filepath.Separator)) + string(filepath.Separator))
 	return m, m.pathInput.Focus()
+}
+
+// setAddPath replaces what is typed in the add box and relists.
+func (m *Model) setAddPath(v string) {
+	m.pathInput.SetValue(v)
+	m.pathInput.CursorEnd()
+	m.addList, m.addSel = listDirs(v, m.cfg.Projects), -1
+}
+
+// handleAddKey edits the add-project path: tab completes like a shell, the
+// arrows pick from the folders listed, shift+tab goes up a folder.
+func (m Model) handleAddKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	l := m.addList
+	switch k.String() {
+	case "esc":
+		m.adding = false
+		m.pathInput.Blur()
+		return m, nil
+	case "enter":
+		path := m.pathInput.Value()
+		if m.addSel >= 0 && m.addSel < len(l.Entries) {
+			path = l.Base + l.Entries[m.addSel].Name
+		}
+		m.adding = false
+		m.pathInput.Blur()
+		return m.addProject(path)
+	case "tab":
+		if m.addSel >= 0 && m.addSel < len(l.Entries) {
+			m.setAddPath(l.Base + l.Entries[m.addSel].Name + "/")
+			return m, nil
+		}
+		if c := completePath(m.pathInput.Value(), l); c != m.pathInput.Value() {
+			m.setAddPath(c)
+		} else if len(l.Entries) > 1 {
+			m.addSel = 0 // nothing more to fill in: start picking instead
+		}
+		return m, nil
+	case "shift+tab":
+		m.setAddPath(parentPath(m.pathInput.Value()))
+		return m, nil
+	case "down", "ctrl+n":
+		m.addSel = min(m.addSel+1, len(l.Entries)-1)
+		return m, nil
+	case "up", "ctrl+p":
+		m.addSel = max(m.addSel-1, -1)
+		return m, nil
+	}
+	before := m.pathInput.Value()
+	var cmd tea.Cmd
+	m.pathInput, cmd = m.pathInput.Update(k)
+	if v := m.pathInput.Value(); v != before {
+		m.addList, m.addSel = listDirs(v, m.cfg.Projects), -1
+	}
+	return m, cmd
+}
+
+// addLines is the Projects body while adding: the folders that match what
+// is typed, like ls, with git repos and watched projects marked.
+func (m Model) addLines() []string {
+	l := m.addList
+	where := config.ShortHome(l.Dir)
+	if abs, err := filepath.Abs(l.Dir); err == nil {
+		where = config.ShortHome(abs)
+	}
+	head := "  Folders in " + sBold.Render(where)
+	if l.Prefix != "" {
+		head += sDim.Render("  starting with ") + sAccent.Render(l.Prefix)
+	}
+	lines := []string{"", head, ""}
+	switch {
+	case l.Err != nil:
+		lines = append(lines, sBad.Render("  can't list this folder: ")+sDim.Render(l.Err.Error()))
+	case len(l.Entries) == 0:
+		lines = append(lines, sDim.Render("  no folders match"))
+	default:
+		vis := max(3, m.h-m.chrome()-2-6)
+		off := max(0, m.addSel-vis+1)
+		end := min(len(l.Entries), off+vis)
+		if off > 0 {
+			lines = append(lines, sDim.Render(fmt.Sprintf("    … %d above", off)))
+		}
+		for i := off; i < end; i++ {
+			e := l.Entries[i]
+			marker, name := "  ", e.Name+"/"
+			if i == m.addSel {
+				marker, name = sAccent.Render("▸ "), sBold.Render(name)
+			}
+			tag := ""
+			switch {
+			case e.Watched:
+				tag = sDim.Render("watching")
+			case e.Git:
+				tag = sAccent.Render("git")
+			}
+			lines = append(lines, "  "+marker+pad(name, 32)+tag)
+		}
+		if end < len(l.Entries) {
+			lines = append(lines, sDim.Render(fmt.Sprintf("    … %d more, keep typing to narrow", len(l.Entries)-end)))
+		}
+	}
+	return append(lines, "", sDim.Render("  tab complete · ↑↓ pick · shift+tab up a folder · enter add · esc cancel"))
 }
 
 func (m Model) addProject(raw string) (tea.Model, tea.Cmd) {
@@ -283,6 +372,9 @@ func (m Model) removeProject(path string) (tea.Model, tea.Cmd) {
 
 // projectLines renders the Projects tab.
 func (m Model) projectLines() []string {
+	if m.adding {
+		return m.addLines()
+	}
 	cw := m.w - 2
 	items := m.homeItems()
 	n := len(m.cfg.Projects)
