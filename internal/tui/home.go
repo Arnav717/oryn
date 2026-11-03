@@ -385,6 +385,8 @@ func (m Model) projectLines() []string {
 	lines := []string{""}
 	if n == 0 {
 		lines = append(lines, sDim.Render("  Nothing watched yet. Pick a directory below to start."), "")
+	} else {
+		lines = append(lines, sDim.Render("  "+pad("PROJECT", nameW)+pad("FOLDER", pathW)+pad("GITHUB", ghW)+"DEPLOY"))
 	}
 
 	addGap := true

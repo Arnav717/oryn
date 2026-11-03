@@ -211,7 +211,7 @@ func (m Model) deployCell(project string) string {
 		}
 	}
 	if platform == "" {
-		return sDim.Render("-")
+		return sDim.Render("not deployed")
 	}
 	return deployDot(best.State) + " " + platform + sDim.Render(" "+shortAgo(m.now.Sub(best.Created)))
 }

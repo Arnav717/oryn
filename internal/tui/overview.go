@@ -271,6 +271,8 @@ func (m Model) handleOverviewKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openAccounts("")
 	case "p":
 		return m.deployFromOverview()
+	case "n":
+		return m.openSpawn()
 	case "f":
 		if len(rows) > 0 && rows[cur].fix != "" {
 			return m.openSpawnWith(m.scope, rows[cur].fix)

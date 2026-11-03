@@ -145,7 +145,11 @@ func (m *Model) ghLines() (lines []string, cursorLine, cursorTop int) {
 	for _, sec := range m.ghSections() {
 		lines = append(lines, "", sTitle.Render(sec.title))
 		if len(sec.prs) == 0 {
-			lines = append(lines, "  "+sDim.Render("nothing here"))
+			empty := "no PRs are waiting for your review"
+			if sec.title == "Your pull requests" {
+				empty = "you have no open pull requests"
+			}
+			lines = append(lines, "  "+sDim.Render(empty))
 			continue
 		}
 		lines = append(lines, sDim.Render("  "+pad("PR", refW)+pad("TITLE", titleW)+pad("AUTHOR", authorW)+pad("CI", ciW)+pad("REVIEW", reviewW)+"AGE"))

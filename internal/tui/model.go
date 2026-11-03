@@ -190,6 +190,7 @@ type Model struct {
 	detail    string // PkgKey of the open DES page, "" when closed
 	detailOff int
 	showHelp  bool
+	helpOff   int // help page scroll
 }
 
 func New(cfg *config.Config, st *store.Store) Model {
@@ -457,7 +458,19 @@ func (m Model) handleKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.showHelp {
-		m.showHelp = false
+		switch k.String() {
+		case "j", "down":
+			m.helpOff++
+		case "k", "up":
+			m.helpOff = max(0, m.helpOff-1)
+		case "pgdown", "ctrl+d", " ":
+			m.helpOff += max(1, (m.h-m.chrome())/2)
+		case "pgup", "ctrl+u":
+			m.helpOff = max(0, m.helpOff-max(1, (m.h-m.chrome())/2))
+		default:
+			m.showHelp, m.helpOff = false, 0
+		}
+		m.helpOff = min(m.helpOff, max(0, len(m.helpLines())-(m.h-m.chrome()-2)))
 		return m, nil
 	}
 

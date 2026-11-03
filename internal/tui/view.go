@@ -74,7 +74,7 @@ func (m Model) body() string {
 	case m.review != nil:
 		return m.fullBox(m.reviewLines())
 	case m.showHelp:
-		return m.fullBox(helpLines())
+		return m.helpBody()
 	case m.screen == screenDeployRun:
 		return m.fullBox(m.runLines())
 	case m.screen == screenAccounts:
@@ -264,6 +264,9 @@ func (m Model) statusLine(hints string) string {
 		left = " " + sAccent.Render(m.flash)
 	}
 	parts := strings.Split(hints, " · ")
+	if !strings.Contains(hints, "? help") {
+		parts = append(parts, "? help")
+	}
 	for i, h := range parts {
 		cut := strings.Index(h, " ")
 		if strings.HasPrefix(h, "[ ]") {
@@ -273,6 +276,11 @@ func (m Model) statusLine(hints string) string {
 			cut = len(h)
 		}
 		parts[i] = sBold.Render(h[:cut]) + sDim.Render(h[cut:])
+	}
+	// On a narrow terminal drop hints from the end, but keep "? help" last:
+	// it is the way to find the rest.
+	for len(parts) > 1 && lipgloss.Width(left)+lipgloss.Width(strings.Join(parts, "  "))+2 > m.w {
+		parts = append(parts[:len(parts)-2], parts[len(parts)-1])
 	}
 	right := strings.Join(parts, "  ") + " "
 	if gap := m.w - lipgloss.Width(left) - lipgloss.Width(right); gap > 0 {
@@ -289,7 +297,7 @@ func (m Model) projectHints() string {
 	case tabAgents:
 		return "n new · a attach · v review · x stop · [ ] tabs"
 	case tabOverview:
-		return "tab window · enter expand · f fix · x dismiss · z snooze"
+		return "tab window · enter expand · n agent · f fix · x dismiss"
 	case tabDeploys:
 		return "enter open · L log · R roll back · p deploy · [ ] jump"
 	case tabGitHub:
@@ -561,68 +569,142 @@ func registryURL(eco, name string) string {
 	return ""
 }
 
-func helpLines() []string {
-	row := func(k, d string) string { return "  " + sAccent.Render(pad(k, 22)) + d }
-	return []string{
-		sTitle.Render("Help") + sDim.Render("   any key to close"),
-		"",
-		sBold.Render("Everywhere"),
-		row("ctrl+p", "command palette: every action, every project"),
-		row("1-7", "switch tab: Home, Projects, Agents, Deploys, GitHub, Health, Activity"),
-		row("j/k, ↑/↓", "move"),
-		row("g / G, pgup / pgdn", "top / bottom, page"),
-		row("esc", "back"),
-		row("r", "refresh now"),
-		row("q", "quit"),
-		"",
-		sBold.Render("Agents"),
-		row("n", "start an agent in its own worktree and branch"),
-		row("a", "attach to an agent oryn started (ctrl+] comes back)"),
-		row("x", "stop it; its worktree and branch stay"),
-		row("v", "review what it changed"),
-		row("P", "push its branch and open a PR (asks first)"),
-		row("X", "discard its worktree and local branch (type its name)"),
-		row("f (Needs you)", "start an agent on a failing CI run or deploy"),
-		row("enter", "details: what it's doing, and how to get back to it"),
-		"",
-		sBold.Render("Activity"),
-		row("f", "filter: all, deploys, github, health"),
-		row("e", "expand / fold vulnerabilities grouped by package"),
-		"",
-		sBold.Render("Home"),
-		row("tab / shift+tab, h/l", "next / previous window"),
-		row("enter", "open the selected row"),
-		row("x / z", "Needs you: dismiss until it changes / snooze for a day"),
-		row("u", "Needs you: bring back what you set aside"),
-		"",
-		sBold.Render("Projects"),
-		row("enter", "open the project"),
-		row("f", "find every git repo in a folder and pick which to watch"),
-		row("a", "add a project directory (prefilled with where you launched oryn)"),
-		row("d", "stop watching the selected project"),
-		row("tab, enter, esc", "inside a project: move between windows, expand one, come back"),
-		row("[  ]", "inside a project: jump to the previous / next window"),
-		row("h/l", "GitHub tab: Overview, PRs, Issues, Actions, Commits, People, Releases, Alerts"),
-		row("enter / o", "GitHub tab: open the selected row / the repo in your browser"),
-		row("M / a", "GitHub PRs: merge / approve the selected PR (asks first)"),
-		row("L / R", "GitHub Actions: read a run's log / re-run its failed jobs (asks first)"),
-		row("p  D  g", "project windows: deploy · Deploys · GitHub"),
-		"",
-		sBold.Render("Deploys"),
-		row("p", "deploy the linked project (asks first)"),
-		row("L", "read a deployment's build log, live while it builds"),
-		row("R", "put an earlier production deployment back live (asks first)"),
-		row("d / X", "delete a deployment / the whole project (asks first)"),
-		row("u", "unlink the folder in oryn only"),
-		row("n (link picker)", "create a new project on the platform"),
-		row("A", "connect Vercel / Netlify / Cloudflare accounts"),
-		"",
-		sBold.Render("Health"),
-		row("tab / shift+tab, h/l", "next / previous pane"),
-		row("enter", "open package"),
-		row("/ or :", "fuzzy-find a package, e.g. `lod`, `chi`; tab completes, enter opens"),
-		row("p  v  s  t", "search shortcuts: packages · vulns · status · activity"),
-		"",
-		sDim.Render("Config: ~/.config/oryn/config.toml · data: ~/.local/share/oryn/oryn.db"),
+// helpGroup is one titled block of keys on the help page.
+type helpGroup struct {
+	title string
+	rows  [][2]string
+}
+
+var helpGroups = []helpGroup{
+	{"Everywhere", [][2]string{
+		{"ctrl+p", "command palette: every action, every project"},
+		{"?", "this help, for the screen you are on"},
+		{"1-7", "switch tab: Home, Projects, Agents, Deploys, GitHub, Health, Activity"},
+		{"j/k, ↑/↓", "move"},
+		{"g / G, pgup / pgdn", "top / bottom, page"},
+		{"esc", "back"},
+		{"r", "refresh now"},
+		{"q", "quit"},
+	}},
+	{"Home", [][2]string{
+		{"tab / shift+tab, h/l", "next / previous window"},
+		{"enter", "open the selected row"},
+		{"f", "Needs you: hand a failing CI run or deploy to an agent"},
+		{"x / z", "Needs you: dismiss until it changes / snooze for a day"},
+		{"u", "Needs you: bring back what you set aside"},
+	}},
+	{"Projects", [][2]string{
+		{"enter", "open the project"},
+		{"a", "add a project folder: tab completes, ↑↓ picks, shift+tab goes up"},
+		{"f", "find every git repo in a folder and pick which to watch"},
+		{"d", "stop watching the selected project"},
+	}},
+	{"Inside a project", [][2]string{
+		{"tab / shift+tab", "move between windows"},
+		{"enter, esc", "expand a window, come back"},
+		{"[  ]", "jump to the previous / next window"},
+		{"p  D  g", "deploy · Deploys · GitHub"},
+		{"f", "hand a failure to an agent"},
+	}},
+	{"Agents", [][2]string{
+		{"n", "start an agent in its own worktree and branch"},
+		{"a", "attach to an agent oryn started (ctrl+] comes back)"},
+		{"x", "stop it; its worktree and branch stay"},
+		{"v", "review what it changed"},
+		{"P", "push its branch and open a PR (asks first)"},
+		{"X", "discard its worktree and local branch (type its name)"},
+		{"enter", "details: what it's doing, and how to get back to it"},
+	}},
+	{"Deploys", [][2]string{
+		{"p", "deploy the linked project (asks first)"},
+		{"L", "read a deployment's build log, live while it builds"},
+		{"R", "put an earlier production deployment back live (asks first)"},
+		{"d / X", "delete a deployment / the whole project (asks first)"},
+		{"u", "unlink the folder in oryn only"},
+		{"n (link picker)", "create a new project on the platform"},
+		{"A", "connect Vercel / Netlify / Cloudflare accounts"},
+	}},
+	{"GitHub", [][2]string{
+		{"enter", "open the selected PR in your browser"},
+		{"h/l", "in a project: Overview, PRs, Issues, Actions, Commits, People, Releases, Alerts"},
+		{"o", "in a project: open the repo in your browser"},
+		{"M / a", "PRs: merge / approve the selected PR (asks first)"},
+		{"L / R", "Actions: read a run's log / re-run its failed jobs (asks first)"},
+	}},
+	{"Health", [][2]string{
+		{"tab / shift+tab, h/l", "next / previous pane"},
+		{"enter", "open package"},
+		{"/ or :", "fuzzy-find a package, e.g. `lod`, `chi`; tab completes, enter opens"},
+		{"p  v  s  t", "search shortcuts: packages · vulns · status · activity"},
+	}},
+	{"Activity", [][2]string{
+		{"f", "filter: all, deploys, github, health"},
+		{"e", "expand / fold vulnerabilities grouped by package"},
+	}},
+}
+
+// helpFocus names the help group for where the user is.
+func (m Model) helpFocus() string {
+	switch m.screen {
+	case screenHome:
+		return "Home"
+	case screenProjects:
+		return "Projects"
+	case screenAgents:
+		return "Agents"
+	case screenDeploys, screenAccounts, screenPicker, screenDeployRun:
+		return "Deploys"
+	case screenGitHub:
+		return "GitHub"
+	case screenHealth:
+		return "Health"
+	case screenActivity:
+		return "Activity"
+	case screenProject:
+		return [...]string{tabOverview: "Inside a project", tabAgents: "Agents", tabDeploys: "Deploys",
+			tabGitHub: "GitHub", tabHealth: "Health", tabActivity: "Activity"}[m.tab]
 	}
+	return ""
+}
+
+// helpLines puts the keys for the current screen first, then the rest.
+func (m Model) helpLines() []string {
+	row := func(k, d string) string { return "  " + sAccent.Render(pad(k, 22)) + d }
+	focus := m.helpFocus()
+	order := make([]helpGroup, 0, len(helpGroups))
+	for _, g := range helpGroups {
+		if g.title == focus {
+			order = append(order, g)
+		}
+	}
+	for _, g := range helpGroups {
+		if g.title != focus {
+			order = append(order, g)
+		}
+	}
+	lines := []string{sTitle.Render("Help") + sDim.Render("   j/k scroll · any other key closes"), ""}
+	for i, g := range order {
+		title := sBold.Render(g.title)
+		if i == 0 && focus != "" {
+			title = sBold.Render("On this screen: " + g.title)
+		}
+		lines = append(lines, title)
+		for _, r := range g.rows {
+			lines = append(lines, row(r[0], r[1]))
+		}
+		lines = append(lines, "")
+	}
+	return append(lines, sDim.Render("Config: ~/.config/oryn/config.toml · data: ~/.local/share/oryn/oryn.db"))
+}
+
+// helpBody is the help page scrolled to helpOff, with a hint when more is below.
+func (m Model) helpBody() string {
+	lines := m.helpLines()
+	ch := m.h - m.chrome() - 2
+	off := min(m.helpOff, max(0, len(lines)-ch))
+	lines = lines[off:]
+	if len(lines) > ch && ch > 1 {
+		lines = append(lines[:ch-1], sDim.Render(fmt.Sprintf("  ↓ %d more, j to scroll", len(lines)-ch+1)))
+	}
+	return m.fullBox(lines)
 }

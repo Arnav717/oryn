@@ -109,7 +109,7 @@ func agentWinRows(m *Model) []winRow {
 		}
 	}
 	if len(rows) == 0 {
-		return []winRow{{text: sDim.Render("none running")}}
+		return []winRow{{text: sDim.Render("none running · ") + sAccent.Render("n") + sDim.Render(" starts one")}}
 	}
 	return rows
 }
@@ -136,7 +136,7 @@ func (m Model) agentSummary(project string) string {
 		parts = append(parts, sWarn.Render(fmt.Sprintf("%d waiting", waiting)))
 	}
 	if len(parts) == 0 {
-		return sDim.Render("none running")
+		return sDim.Render("none running · ") + sAccent.Render("n") + sDim.Render(" starts one")
 	}
 	return strings.Join(parts, sDim.Render(" · "))
 }

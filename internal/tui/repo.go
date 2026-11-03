@@ -498,7 +498,10 @@ func (m Model) repoCell(project string) string {
 		return sDim.Render("…")
 	}
 	if _, ok := m.snap.RepoRefs[project]; !ok {
-		return sDim.Render("-")
+		if len(m.snap.RepoChoices[project]) > 0 {
+			return sWarn.Render("pick a repo")
+		}
+		return sDim.Render("no GitHub remote")
 	}
 	if m.snap.RepoErrs[project] != nil {
 		return sBad.Render("error")
