@@ -176,7 +176,8 @@ deploys, and `f` hands a failure to an agent. On a short terminal you see the
 focused window alone.
 
 **The GitHub tab** in a project is read from the folder's git remote, with no
-setup. `h/l` moves through Overview, PRs, Issues, Actions, Commits, People,
+setup. A plain folder that holds one GitHub checkout directly inside it uses that
+repo; if it holds several, the tab lists them so you can pick. `h/l` moves through Overview, PRs, Issues, Actions, Commits, People,
 Releases and Dependabot Alerts, and `enter` opens a row in your browser.
 
 | Key | Where | Action |

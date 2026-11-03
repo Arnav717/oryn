@@ -27,10 +27,13 @@ type Snapshot struct {
 	Repos     map[string]*source.RepoData // by project path
 	RepoErrs  map[string]error            `json:"-"` // by project path
 	RepoRefs  map[string]gitrepo.Ref      // detected repo per project, even when the fetch failed
-	Events    []store.Event               // newest first, from the store
-	New       []store.Event               // events first recorded by this refresh
-	Warnings  []string
-	At        time.Time
+	// RepoChoices holds, for a project folder that isn't a repo but has several
+	// GitHub repos directly inside it, those repos so the user can pick one.
+	RepoChoices map[string][]gitrepo.Found
+	Events      []store.Event // newest first, from the store
+	New         []store.Event // events first recorded by this refresh
+	Warnings    []string
+	At          time.Time
 }
 
 // VulnList flattens vulns across all projects, most severe first.
@@ -136,11 +139,19 @@ func RepoFor(cfg *config.Config, project string) (gitrepo.Ref, bool) {
 // a GitHub repo. Projects sharing a repo share one fetch.
 func fetchRepos(ctx context.Context, cfg *config.Config, snap *Snapshot) {
 	snap.RepoRefs = map[string]gitrepo.Ref{}
+	snap.RepoChoices = nil
 	var refs []gitrepo.Ref
 	for _, p := range cfg.Projects {
 		if ref, ok := RepoFor(cfg, p); ok {
 			snap.RepoRefs[p] = ref
 			refs = append(refs, ref)
+		} else if _, mapped := cfg.Repos[p]; !mapped {
+			if kids := gitrepo.Children(p); len(kids) > 1 {
+				if snap.RepoChoices == nil {
+					snap.RepoChoices = map[string][]gitrepo.Found{}
+				}
+				snap.RepoChoices[p] = kids
+			}
 		}
 	}
 	if len(refs) == 0 {

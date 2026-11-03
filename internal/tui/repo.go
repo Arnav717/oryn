@@ -105,6 +105,16 @@ func (m *Model) repoState() (*source.RepoData, []string) {
 			"Run "+sAccent.Render("gh auth login")+", then press "+sAccent.Render("r")+".",
 		)
 	}
+	if kids := m.snap.RepoChoices[m.scope]; len(kids) > 0 {
+		lines := []string{"This folder isn't a git repo, but these folders inside it are:", ""}
+		for _, k := range kids {
+			lines = append(lines, "  "+pad(filepath.Base(k.Dir), 24)+sAccent.Render(k.Ref.String()))
+		}
+		return why(append(lines, "",
+			sDim.Render("Watch one of them as its own project (Projects, a), or pick one in the config:"),
+			sDim.Render(fmt.Sprintf("  [repos]\n  %q = %q", config.ShortHome(m.scope), kids[0].Ref.String())),
+		)...)
+	}
 	if _, ok := m.snap.RepoRefs[m.scope]; !ok {
 		return why(
 			"No GitHub remote found for this folder.",

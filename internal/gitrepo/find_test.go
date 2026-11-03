@@ -74,3 +74,37 @@ func TestFindMissingFolder(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+func TestDetectWrapperFolder(t *testing.T) {
+	root := t.TempDir()
+	repo(t, filepath.Join(root, "app"), "https://github.com/acme/app.git")
+	repo(t, filepath.Join(root, "local"), "") // no remote: ignored
+	if err := os.Mkdir(filepath.Join(root, "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if ref, ok := Detect(root); !ok || ref.String() != "acme/app" {
+		t.Fatalf("Detect(wrapper) = %v %v, want acme/app", ref, ok)
+	}
+
+	// A second GitHub repo makes it ambiguous: no guess, but both are offered.
+	repo(t, filepath.Join(root, "api"), "git@github.com:acme/api.git")
+	if ref, ok := Detect(root); ok {
+		t.Fatalf("Detect(two repos) = %v, want no match", ref)
+	}
+	kids := Children(root)
+	if len(kids) != 2 || kids[0].Ref.String() != "acme/api" || kids[1].Ref.String() != "acme/app" {
+		t.Fatalf("Children = %+v", kids)
+	}
+}
+
+func TestDetectDoesNotLookInsideARepo(t *testing.T) {
+	root := t.TempDir()
+	repo(t, root, "") // a repo with no GitHub remote
+	repo(t, filepath.Join(root, "vendor-copy"), "https://github.com/other/lib.git")
+	if ref, ok := Detect(root); ok {
+		t.Fatalf("Detect = %v, want no match inside a non-GitHub repo", ref)
+	}
+	if kids := Children(root); kids != nil {
+		t.Fatalf("Children = %+v, want nil", kids)
+	}
+}
