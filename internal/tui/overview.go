@@ -119,10 +119,14 @@ func projHealthRows(m *Model) []winRow {
 }
 
 func projActivityRows(m *Model) []winRow {
-	lines, _, _ := m.activity()
-	rows := make([]winRow, len(lines))
-	for i, l := range lines {
-		rows[i] = winRow{text: l}
+	lines, events, _ := m.activity()
+	if len(events) == 0 {
+		// The timeline ends with the loading or empty-state message.
+		return []winRow{{text: lines[len(lines)-1]}}
+	}
+	rows := make([]winRow, len(events))
+	for i, event := range events {
+		rows[i] = winRow{text: event.line}
 	}
 	return rows
 }
