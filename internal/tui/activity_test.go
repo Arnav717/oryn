@@ -82,6 +82,20 @@ func TestProjectActivityIsScoped(t *testing.T) {
 	}
 }
 
+func TestProjectActivityWindowShowsEvents(t *testing.T) {
+	m := activityModel()
+	m.openScope("/code/b")
+	m.w, m.h, m.pwin = 60, 14, pwActivity
+	out := m.overviewBody()
+	if strings.Count(out, "Activity") != 1 || !strings.Contains(out, "vercel deploy failed") {
+		t.Fatalf("activity preview at 60x14:\n%s", out)
+	}
+	m.snap.Events = nil
+	if out := m.overviewBody(); !strings.Contains(out, "Nothing here yet.") {
+		t.Errorf("empty preview:\n%s", out)
+	}
+}
+
 func TestActivityScrollKeepsCursorVisible(t *testing.T) {
 	m := activityModel()
 	m.h = 16
